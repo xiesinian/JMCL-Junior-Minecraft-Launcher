@@ -269,14 +269,43 @@ val makeExecutables by tasks.registering {
     doLast {
         val jarContent = jarPath.readBytes()
 
+        val iconFile = layout.projectDirectory.file("image/jmcl.ico").asFile
+        val patchScript = rootProject.layout.projectDirectory.file("scripts/patch-exe-icon.ps1").asFile
+        val patchIcon = System.getProperty("os.name").lowercase().startsWith("windows")
+                && iconFile.exists() && patchScript.exists()
+
         ZipFile(jarPath).use { zipFile ->
             for (extension in extensions) {
                 val output = artifactFile(extension)
                 val entry = zipFile.getEntry("assets/HMCLauncher.$extension")
                     ?: throw GradleException("HMCLauncher.$extension not found")
 
+                val stub: ByteArray = if (patchIcon && extension == "exe") {
+                    // The icon must be replaced on the bare launcher stub: rewriting the resources of the
+                    // finished executable would drop the jar payload appended after the PE image.
+                    val tempStub = File.createTempFile("character-launcher-stub", ".exe")
+                    try {
+                        zipFile.getInputStream(entry).use { input ->
+                            tempStub.outputStream().use { input.copyTo(it) }
+                        }
+                        providers.exec {
+                            commandLine(
+                                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                patchScript.absolutePath,
+                                "-ExePath", tempStub.absolutePath,
+                                "-IconPath", iconFile.absolutePath
+                            )
+                        }.result.get()
+                        tempStub.readBytes()
+                    } finally {
+                        tempStub.delete()
+                    }
+                } else {
+                    zipFile.getInputStream(entry).use { it.readBytes() }
+                }
+
                 output.outputStream().use { outputStream ->
-                    zipFile.getInputStream(entry).use { it.copyTo(outputStream) }
+                    outputStream.write(stub)
                     outputStream.write(jarContent)
                 }
 
