@@ -33,6 +33,7 @@ import javafx.scene.layout.VBox;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.setting.GameDirectory;
 import org.jackhuang.hmcl.setting.GameDirectoryManager;
+import org.jackhuang.hmcl.setting.InstalledLauncherScanner;
 import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.ui.Controllers;
 import org.jackhuang.hmcl.ui.FXUtils;
@@ -221,6 +222,39 @@ public final class SettingsPage extends ScrollPane {
                 }
 
                 {
+                    LineToggleButton pclStyleMode = new LineToggleButton();
+                    pclStyleMode.setTitle(i18n("settings.launcher.pcl_style"));
+                    pclStyleMode.setSubtitle(i18n("settings.launcher.pcl_style.subtitle"));
+                    pclStyleMode.selectedProperty().bindBidirectional(settings().pclStyleModeProperty());
+                    miscPaneList.getContent().add(pclStyleMode);
+                }
+
+                {
+                    SpinnerPane scanPane = new SpinnerPane();
+
+                    LineButton scanOtherLaunchers = new LineButton();
+                    scanOtherLaunchers.setTitle(i18n("settings.launcher.scan_other_launchers"));
+                    scanOtherLaunchers.setSubtitle(i18n("settings.launcher.scan_other_launchers.subtitle"));
+                    scanOtherLaunchers.setOnAction(e -> {
+                        scanPane.showSpinner();
+                        CompletableFuture.supplyAsync(InstalledLauncherScanner::findGameDirectories, Schedulers.io())
+                                .whenCompleteAsync((directories, exception) -> {
+                                    scanPane.hideSpinner();
+                                    if (exception != null) {
+                                        LOG.warning("Failed to scan game directories of other launchers", exception);
+                                        Controllers.dialog(i18n("settings.launcher.scan_other_launchers.none"),
+                                                null, MessageType.ERROR);
+                                        return;
+                                    }
+                                    importGameDirectories(directories);
+                                }, Schedulers.javafx());
+                    });
+
+                    scanPane.setContent(scanOtherLaunchers);
+                    miscPaneList.getContent().add(scanPane);
+                }
+
+                {
                     LineButton authorEmail = LineButton.createExternalLinkButton("mailto:xsn0315@126.com");
                     authorEmail.setTitle(i18n("settings.launcher.author_email"));
                     authorEmail.setSubtitle("xsn0315@126.com");
@@ -287,6 +321,44 @@ public final class SettingsPage extends ScrollPane {
     private void updateGameDirectorySubtitle(LineButton pane) {
         GameDirectory directory = GameDirectoryManager.getSelectedGameDirectory();
         pane.setSubtitle(directory != null ? directory.getPath().toString() : "");
+    }
+
+    /// Imports the scanned game directories that are not registered in the launcher yet.
+    ///
+    /// Directories that already exist in [GameDirectoryManager] are skipped, and read-only game directory
+    /// stores are reported as import failures instead of overwriting user files.
+    ///
+    /// @param directories the game directories reported by [InstalledLauncherScanner]
+    private void importGameDirectories(List<Path> directories) {
+        int imported = 0;
+
+        for (Path directoryPath : directories) {
+            Path absolutePath = FileUtils.toAbsolute(directoryPath);
+
+            boolean alreadyRegistered = GameDirectoryManager.getGameDirectories().stream()
+                    .anyMatch(directory -> directory.getPath().isAbsolute()
+                            && Path.of(directory.getPath().getPath()).equals(absolutePath));
+            if (alreadyRegistered) {
+                continue;
+            }
+
+            GameDirectory newGameDirectory = new GameDirectory(
+                    GameDirectoryManager.newGameDirectoryId(),
+                    LocalizedText.plain(FileUtils.getName(absolutePath)),
+                    PortablePath.fromPath(absolutePath));
+            try {
+                GameDirectoryManager.addUserGameDirectory(newGameDirectory);
+                imported++;
+            } catch (IllegalStateException e) {
+                LOG.warning("Failed to import game directory " + absolutePath, e);
+            }
+        }
+
+        if (imported == 0) {
+            Controllers.dialog(i18n("settings.launcher.scan_other_launchers.none"));
+        } else {
+            Controllers.dialog(i18n("settings.launcher.scan_other_launchers.done", imported));
+        }
     }
 
     /// Lets the user pick another game folder and switches the launcher to it.

@@ -227,6 +227,16 @@ public final class LauncherSettings extends ObservableSetting implements JsonSch
         return progressBarMode;
     }
 
+    /// Whether the launcher uses the PCL style layout, moving the navigation bar to the top and forcing the
+    /// simplified progress bar mode.
+    @SerializedName("pclStyleMode")
+    private final BooleanProperty pclStyleMode = new SimpleBooleanProperty(false);
+
+    /// Returns the PCL style layout property.
+    public BooleanProperty pclStyleModeProperty() {
+        return pclStyleMode;
+    }
+
     /// The common Minecraft directory selection mode.
     @SerializedName("commonDirectoryType")
     private final ObjectProperty<EnumCommonDirectory> commonDirectoryType = new RawPreservingObjectProperty<>(EnumCommonDirectory.DEFAULT);

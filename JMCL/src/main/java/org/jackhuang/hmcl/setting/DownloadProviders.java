@@ -46,12 +46,14 @@ public final class DownloadProviders {
 
     private static final DownloadProvider MOJANG_PROVIDER;
     private static final BMCLAPIDownloadProvider BMCLAPI_PROVIDER;
+    private static final CampusDownloadProvider CAMPUS_PROVIDER;
     private static final DownloadProvider DEFAULT_PROVIDER;
 
     static {
         String bmclapiRoot = System.getProperty("hmcl.bmclapi.override", "https://bmclapi2.bangbang93.com");
         BMCLAPI_PROVIDER = new BMCLAPIDownloadProvider(bmclapiRoot);
         MOJANG_PROVIDER = new MojangDownloadProvider();
+        CAMPUS_PROVIDER = new CampusDownloadProvider();
         DEFAULT_PROVIDER = createDownloadProvider(DownloadSource.DEFAULT, DownloadSource.DEFAULT);
         PROVIDER_WRAPPER = new DownloadProviderWrapper(DEFAULT_PROVIDER);
     }
@@ -93,6 +95,7 @@ public final class DownloadProviders {
                     : List.of(MOJANG_PROVIDER, BMCLAPI_PROVIDER);
             case OFFICIAL -> List.of(MOJANG_PROVIDER);
             case MIRROR -> List.of(BMCLAPI_PROVIDER, MOJANG_PROVIDER);
+            case CAMPUS -> List.of(CAMPUS_PROVIDER);
         };
     }
 

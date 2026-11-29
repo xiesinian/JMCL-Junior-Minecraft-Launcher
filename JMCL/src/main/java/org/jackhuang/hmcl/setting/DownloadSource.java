@@ -30,4 +30,7 @@ public enum DownloadSource {
 
     /// Prefers mirror download sources.
     MIRROR,
+
+    /// Prefers domestic mirrors with HTTP fallback, for campus networks and other restricted networks.
+    CAMPUS,
 }

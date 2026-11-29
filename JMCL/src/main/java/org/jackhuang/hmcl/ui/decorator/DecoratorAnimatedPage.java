@@ -17,6 +17,7 @@
  */
 package org.jackhuang.hmcl.ui.decorator;
 
+import javafx.beans.binding.Bindings;
 import javafx.scene.Node;
 import javafx.scene.control.Control;
 import javafx.scene.control.Skin;
@@ -28,11 +29,16 @@ import org.jackhuang.hmcl.ui.FXUtils;
 
 public class DecoratorAnimatedPage extends Control {
 
+    protected final VBox top = new VBox();
     protected final VBox left = new VBox();
     protected final StackPane center = new StackPane();
 
     {
         getStyleClass().add("gray-background");
+    }
+
+    protected void setTop(Node... children) {
+        top.getChildren().setAll(children);
     }
 
     protected void setLeft(Node... children) {
@@ -41,6 +47,10 @@ public class DecoratorAnimatedPage extends Control {
 
     protected void setCenter(Node... children) {
         center.getChildren().setAll(children);
+    }
+
+    public VBox getTop() {
+        return top;
     }
 
     public VBox getLeft() {
@@ -62,10 +72,20 @@ public class DecoratorAnimatedPage extends Control {
             super(control);
 
             BorderPane pane = new BorderPane();
+            pane.setTop(control.top);
             pane.setLeft(control.left);
             FXUtils.setLimitWidth(control.left, 200);
             pane.setCenter(control.center);
             getChildren().setAll(pane);
+
+            // An empty top bar or sidebar must not reserve layout space, so that the PCL style layout keeps the
+            // navigation bar on top and the default layout keeps the sidebar on the left.
+            control.top.managedProperty().bind(Bindings.isNotEmpty(control.top.getChildren()));
+            control.left.managedProperty().bind(Bindings.isNotEmpty(control.left.getChildren()));
+        }
+
+        protected void setTop(Node... children) {
+            getSkinnable().setTop(children);
         }
 
         protected void setLeft(Node... children) {

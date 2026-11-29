@@ -23,11 +23,13 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.property.StringProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
@@ -37,6 +39,7 @@ import org.jackhuang.hmcl.ui.ProgressBarMode;
 import org.jackhuang.hmcl.util.TaskCancellationAction;
 import org.jackhuang.hmcl.util.i18n.I18n;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Consumer;
 
@@ -61,6 +64,16 @@ public class TaskExecutorDialogPane extends BorderPane {
     /// The simplified progress bar used instead of the task list, or `null` in the normal mode.
     private final ProgressBar progressBar;
 
+    /// The percentage label placed next to the progress bar, or `null` in the normal mode.
+    private final Label lblPercent;
+
+    /// The task whose progress is currently reflected by [#progressBar], or `null` when no task is running.
+    private @Nullable Task<?> observedTask;
+
+    /// Repaints the progress bar and the percentage label when the observed task reports progress.
+    private final ChangeListener<Number> progressListener =
+            (observable, oldValue, newValue) -> runInFX(() -> updateProgressDisplay(newValue.doubleValue()));
+
     public TaskExecutorDialogPane(@NotNull TaskCancellationAction cancel) {
         this.getStyleClass().add("task-executor-dialog-layout");
 
@@ -81,14 +94,23 @@ public class TaskExecutorDialogPane extends BorderPane {
             progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
             progressBar.setMaxWidth(Double.MAX_VALUE);
 
+            lblPercent = new Label();
+            lblPercent.setMinWidth(44);
+            lblPercent.setAlignment(Pos.CENTER_RIGHT);
+            lblPercent.setStyle("-fx-opacity: 0.8;");
+
+            HBox progressBox = new HBox(8, progressBar, lblPercent);
+            progressBox.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(progressBar, Priority.ALWAYS);
+
             lblBug = new Label(ProgressBarMode.randomBug());
             lblBug.setWrapText(true);
             lblBug.setStyle("-fx-opacity: 0.75;");
 
-            VBox.setMargin(progressBar, new Insets(6, 0, 6, 0));
+            VBox.setMargin(progressBox, new Insets(6, 0, 6, 0));
 
             center.setAlignment(Pos.CENTER_LEFT);
-            center.getChildren().setAll(lblTitle, lblCurrentTask, progressBar, lblBug);
+            center.getChildren().setAll(lblTitle, lblCurrentTask, progressBox, lblBug);
 
             taskListPane = null;
 
@@ -104,6 +126,7 @@ public class TaskExecutorDialogPane extends BorderPane {
             lblCurrentTask = null;
             lblBug = null;
             progressBar = null;
+            lblPercent = null;
             bugTimeline = null;
 
             taskListPane = new TaskListPane();
@@ -159,6 +182,7 @@ public class TaskExecutorDialogPane extends BorderPane {
                         if (name != null && lblCurrentTask != null) {
                             Platform.runLater(() -> lblCurrentTask.setText(name));
                         }
+                        Platform.runLater(() -> observeTask(task));
                     }
                 });
             }
@@ -170,6 +194,50 @@ public class TaskExecutorDialogPane extends BorderPane {
                         Platform.runLater(() -> fireEvent(new DialogCloseEvent()));
                     }
                 });
+        } else {
+            observeTask(null);
+        }
+    }
+
+    /// Starts reflecting the progress of the given task in the simplified progress bar.
+    ///
+    /// @param task the task to observe, or `null` to reset the progress bar to the indeterminate state
+    private void observeTask(@Nullable Task<?> task) {
+        if (progressBar == null) {
+            return;
+        }
+
+        if (observedTask != null) {
+            observedTask.progressProperty().removeListener(progressListener);
+        }
+
+        observedTask = task;
+        if (task == null) {
+            updateProgressDisplay(-1);
+        } else {
+            task.progressProperty().addListener(progressListener);
+            updateProgressDisplay(task.progressProperty().get());
+        }
+    }
+
+    /// Updates the progress bar and the percentage label from a task progress value.
+    ///
+    /// @param progress the task progress in the range `[0, 1]`, or a negative value when unknown
+    private void updateProgressDisplay(double progress) {
+        if (progressBar == null) {
+            return;
+        }
+
+        if (progress < 0) {
+            progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
+            if (lblPercent != null) {
+                lblPercent.setText("");
+            }
+        } else {
+            progressBar.setProgress(progress);
+            if (lblPercent != null) {
+                lblPercent.setText(Math.round(progress * 100.0) + "%");
+            }
         }
     }
 

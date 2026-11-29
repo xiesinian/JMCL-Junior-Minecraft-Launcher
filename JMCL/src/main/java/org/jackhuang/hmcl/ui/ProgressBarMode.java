@@ -62,11 +62,14 @@ public final class ProgressBarMode {
     }
 
     /// Returns whether the simplified progress bar mode is currently active.
+    ///
+    /// The PCL style layout always enables this mode, while an explicit command-line override still wins.
     public static boolean isEnabled() {
         if (override != null) {
             return override;
         }
-        return SettingsManager.settings().progressBarModeProperty().get();
+        return SettingsManager.settings().pclStyleModeProperty().get()
+                || SettingsManager.settings().progressBarModeProperty().get();
     }
 
     /// Returns a random Minecraft bug description.

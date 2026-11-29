@@ -19,6 +19,9 @@ package org.jackhuang.hmcl.ui.main;
 
 import com.jfoenix.controls.JFXPopup;
 import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.event.EventBus;
@@ -66,6 +69,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
+import static org.jackhuang.hmcl.setting.SettingsManager.settings;
 import static org.jackhuang.hmcl.ui.FXUtils.runInFX;
 import static org.jackhuang.hmcl.util.i18n.I18n.i18n;
 import static org.jackhuang.hmcl.util.logging.Logger.LOG;
@@ -82,7 +86,10 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             onRefreshedVersions(GameDirectoryManager.getSelectedRepository());
 
         getStyleClass().remove("gray-background");
-        getLeft().getStyleClass().add("gray-background");
+        var leftSideBar = getLeft();
+        if (leftSideBar != null) {
+            leftSideBar.getStyleClass().add("gray-background");
+        }
     }
 
     @Override
@@ -236,27 +243,55 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             commandLineItem.setTitle(i18n("settings.launcher.command_line"));
             commandLineItem.setOnAction(e -> CommandLineConsole.show());
 
-            // the left sidebar
-            AdvancedListBox sideBar = new AdvancedListBox()
-                    .startCategory(i18n("account").toUpperCase(Locale.ROOT))
-                    .add(accountListItem)
-                    .startCategory(i18n("version").toUpperCase(Locale.ROOT))
-                    .add(gameListItem)
-                    .add(gameItem)
-                    .add(downloadItem)
-                    .add(aiAssistantItem)
-                    .add(commandLineItem)
-                    .startCategory(i18n("settings.launcher.general").toUpperCase(Locale.ROOT))
-                    .add(launcherSettingsItem)
-                    .add(terracottaItem)
-                    .addNavigationDrawerItem(i18n("contact.chat"), SVG.CHAT, () -> {
-                        Controllers.getSettingsPage().showFeedback();
-                        Controllers.navigate(Controllers.getSettingsPage());
-                    });
+            // feedback entry, shared by the left sidebar and the PCL style top bar
+            AdvancedListItem feedbackItem = new AdvancedListItem();
+            feedbackItem.getStyleClass().add("navigation-drawer-item");
+            feedbackItem.setLeftIcon(SVG.CHAT);
+            feedbackItem.setTitle(i18n("contact.chat"));
+            feedbackItem.setOnAction(e -> {
+                Controllers.getSettingsPage().showFeedback();
+                Controllers.navigate(Controllers.getSettingsPage());
+            });
 
-            // the root page, with the sidebar in left, navigator in center.
-            setLeft(sideBar);
-            setCenter(getSkinnable().getMainPage());
+            List<AdvancedListItem> navigationItems = List.of(
+                    accountListItem, gameListItem, gameItem, downloadItem, aiAssistantItem, commandLineItem,
+                    launcherSettingsItem, terracottaItem, feedbackItem);
+
+            if (settings().pclStyleModeProperty().get()) {
+                // the PCL style layout puts the navigation bar at the top of the page
+                HBox topBar = new HBox();
+                topBar.getStyleClass().add("gray-background");
+                topBar.setPadding(new Insets(6, 12, 6, 12));
+                topBar.setSpacing(4);
+                topBar.setAlignment(Pos.CENTER_LEFT);
+                for (AdvancedListItem item : navigationItems) {
+                    item.setPrefSize(110, 40);
+                    item.setMinWidth(Region.USE_PREF_SIZE);
+                }
+                topBar.getChildren().setAll(navigationItems);
+
+                setTop(topBar);
+                setCenter(getSkinnable().getMainPage());
+            } else {
+                // the left sidebar
+                AdvancedListBox sideBar = new AdvancedListBox()
+                        .startCategory(i18n("account").toUpperCase(Locale.ROOT))
+                        .add(accountListItem)
+                        .startCategory(i18n("version").toUpperCase(Locale.ROOT))
+                        .add(gameListItem)
+                        .add(gameItem)
+                        .add(downloadItem)
+                        .add(aiAssistantItem)
+                        .add(commandLineItem)
+                        .startCategory(i18n("settings.launcher.general").toUpperCase(Locale.ROOT))
+                        .add(launcherSettingsItem)
+                        .add(terracottaItem)
+                        .add(feedbackItem);
+
+                // the root page, with the sidebar in left, navigator in center.
+                setLeft(sideBar);
+                setCenter(getSkinnable().getMainPage());
+            }
         }
 
         public void showGameListPopupMenu(Region gameListItem) {

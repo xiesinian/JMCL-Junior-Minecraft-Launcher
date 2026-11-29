@@ -69,12 +69,14 @@ public class DownloadSettingsPage extends StackPane {
                     case DEFAULT -> i18n("settings.launcher.download_source.auto");
                     case OFFICIAL -> i18n("download.provider.official");
                     case MIRROR -> i18n("download.provider.mirror");
+                    case CAMPUS -> i18n("settings.launcher.download_source.campus");
                 };
                 Function<DownloadSource, String> descriptionConverter = source -> {
                     String bundleKey = switch (source) {
                         case DEFAULT -> "download.provider.balanced.desc";
                         case OFFICIAL -> "download.provider.official.desc";
                         case MIRROR -> "download.provider.mirror.desc";
+                        case CAMPUS -> "download.provider.campus.desc";
                     };
                     return I18n.hasKey(bundleKey) ? i18n(bundleKey) : null;
                 };
