@@ -262,10 +262,10 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                 HBox topBar = new HBox();
                 topBar.getStyleClass().add("gray-background");
                 topBar.setPadding(new Insets(6, 12, 6, 12));
-                topBar.setSpacing(4);
+                topBar.setSpacing(2);
                 topBar.setAlignment(Pos.CENTER_LEFT);
                 for (AdvancedListItem item : navigationItems) {
-                    item.setPrefSize(110, 40);
+                    item.setPrefSize(80, 32);
                     item.setMinWidth(Region.USE_PREF_SIZE);
                 }
                 topBar.getChildren().setAll(navigationItems);
