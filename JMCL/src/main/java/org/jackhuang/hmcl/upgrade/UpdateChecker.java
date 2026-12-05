@@ -88,12 +88,22 @@ public final class UpdateChecker {
             throw new IOException("Self verification failed");
         }
 
-        var query = new LinkedHashMap<String, String>();
-        query.put("version", Metadata.VERSION);
-        query.put("channel", preview ? channel.channelName + "-preview" : channel.channelName);
+        // 显式指定更新源时沿用旧的 JSON 接口，便于自行部署更新服务。
+        String override = System.getProperty("hmcl.update_source.override");
+        if (override != null && !override.isBlank()) {
+            var query = new LinkedHashMap<String, String>();
+            query.put("version", Metadata.VERSION);
+            query.put("channel", preview ? channel.channelName + "-preview" : channel.channelName);
 
-        String url = NetworkUtils.withQuery(Metadata.HMCL_UPDATE_URL, query);
-        return RemoteVersion.fetch(channel, preview, url);
+            return RemoteVersion.fetch(channel, preview, NetworkUtils.withQuery(override, query));
+        }
+
+        // 默认从项目自己的 GitHub Releases 检查更新。
+        RemoteVersion version = RemoteVersion.fetchFromGitHub(channel);
+        if (version == null) {
+            throw new IOException("No release with a downloadable jar was found");
+        }
+        return version;
     }
 
     private static boolean isDevelopmentVersion(String version) {

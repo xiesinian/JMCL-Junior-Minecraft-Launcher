@@ -46,6 +46,10 @@ public final class Metadata {
 
     /// 本项目的 GitHub 仓库地址。
     public static final String JMCL_REPO_URL = "https://github.com/xiesinian/JMCL";
+    /// 本项目发布 Release 的 GitHub 仓库 `owner/repo` 标识，供 GitHub REST API 使用。
+    public static final String JMCL_REPO_SLUG = "xiesinian/JMCL-Junior-Minecraft-Launcher";
+    /// GitHub Releases API 地址，启动器通过它检查新版本。
+    public static final String JMCL_RELEASES_API_URL = "https://api.github.com/repos/" + JMCL_REPO_SLUG + "/releases";
     /// 本项目改编自的上游项目地址。
     public static final String UPSTREAM_URL = "https://github.com/HMCL-dev/HMCL";
     /// GNU GPL v3 许可证全文地址。
