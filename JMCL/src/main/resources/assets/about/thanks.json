@@ -25,6 +25,18 @@
     "group" : "jmcl"
   },
   {
+    "image" : "/assets/img/icon.png",
+    "title" : "leiyujin",
+    "subtitleLocalized" : "about.thanks_to.leiyujin.statement",
+    "group" : "jmcl"
+  },
+  {
+    "image" : "/assets/img/icon.png",
+    "title" : "dongwangjun",
+    "subtitleLocalized" : "about.thanks_to.dongwangjun.statement",
+    "group" : "jmcl"
+  },
+  {
     "image" : "/assets/img/zekerzhayard.png",
     "title" : "ZekerZhayard",
     "subtitleLocalized" : "about.thanks_to.zekerzhayard.statement",

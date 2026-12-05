@@ -344,8 +344,10 @@ public final class EasterEggs {
             snake.clear();
             int startX = SNAKE_COLUMNS / 2;
             int startY = SNAKE_ROWS / 2;
-            for (int i = 0; i < 4; i++) {
-                snake.addFirst(new int[]{startX - i, startY});
+            // 蛇头必须位于最右端、蛇身向左延伸，否则初始向右移动会立刻撞上自己的身体
+            snake.addFirst(new int[]{startX, startY});
+            for (int i = 1; i < 4; i++) {
+                snake.addLast(new int[]{startX - i, startY});
             }
             directionX = 1;
             directionY = 0;
