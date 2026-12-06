@@ -274,13 +274,17 @@ val makeExecutables by tasks.registering {
         val patchIcon = System.getProperty("os.name").lowercase().startsWith("windows")
                 && iconFile.exists() && patchScript.exists()
 
+        val stringsScript = rootProject.layout.projectDirectory.file("scripts/patch-exe-strings.ps1").asFile
+        val patchStrings = System.getProperty("os.name").lowercase().startsWith("windows")
+                && stringsScript.exists()
+
         ZipFile(jarPath).use { zipFile ->
             for (extension in extensions) {
                 val output = artifactFile(extension)
                 val entry = zipFile.getEntry("assets/HMCLauncher.$extension")
                     ?: throw GradleException("HMCLauncher.$extension not found")
 
-                val stub: ByteArray = if (patchIcon && extension == "exe") {
+                val stub: ByteArray = if (extension == "exe" && (patchIcon || patchStrings)) {
                     // The icon must be replaced on the bare launcher stub: rewriting the resources of the
                     // finished executable would drop the jar payload appended after the PE image.
                     val tempStub = File.createTempFile("character-launcher-stub", ".exe")
@@ -296,6 +300,16 @@ val makeExecutables by tasks.registering {
                                 "-IconPath", iconFile.absolutePath
                             )
                         }.result.get()
+                        if (patchStrings) {
+                            // The stub still shows "HMCL requires Java 17" when no Java is installed.
+                            providers.exec {
+                                commandLine(
+                                    "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                    stringsScript.absolutePath,
+                                    "-ExePath", tempStub.absolutePath
+                                )
+                            }.result.get()
+                        }
                         tempStub.readBytes()
                     } finally {
                         tempStub.delete()

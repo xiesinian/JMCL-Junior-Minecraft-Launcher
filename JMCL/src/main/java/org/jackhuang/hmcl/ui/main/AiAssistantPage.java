@@ -56,6 +56,9 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 /// The AI assistant page: the user describes what they want in natural language and the page
 /// installs the matching Minecraft version or downloads the matching mod.
+///
+/// Messages that are not launcher actions are answered as chat, which covers Minecraft crafting
+/// recipes, mechanics and tips through {@link AIAssistant#chat(String)}.
 @NotNullByDefault
 public final class AiAssistantPage extends DecoratorAnimatedPage implements DecoratorPage {
 
@@ -115,11 +118,20 @@ public final class AiAssistantPage extends DecoratorAnimatedPage implements Deco
         statusLabel.setText(i18n("ai.thinking"));
 
         Schedulers.io().execute(() -> {
-            AIAssistant.Intent intent = AIAssistant.parseWithAi(text);
-            runInFX(() -> {
-                statusLabel.setText("");
-                handleIntent(intent);
-            });
+            if (AIAssistant.isActionRequest(text)) {
+                AIAssistant.Intent intent = AIAssistant.parseWithAi(text);
+                runInFX(() -> {
+                    statusLabel.setText("");
+                    handleIntent(intent);
+                });
+            } else {
+                // Free-form questions such as crafting recipes are answered by the chat path.
+                String reply = AIAssistant.chat(text);
+                runInFX(() -> {
+                    statusLabel.setText("");
+                    appendBubble(reply, null);
+                });
+            }
         });
     }
 

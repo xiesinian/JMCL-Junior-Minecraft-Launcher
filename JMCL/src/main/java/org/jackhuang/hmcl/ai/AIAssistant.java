@@ -138,6 +138,117 @@ public final class AIAssistant {
             "可以", "能", "给我", "找个", "找", "搜索", "搜", "一下", "的"
     };
 
+    /// Keywords that mark a message as a launcher action instead of a question.
+    private static final String[] ACTION_KEYWORDS = {
+            "安装", "下载", "装个", "装一个", "帮我装", "给我装", "install", "download"
+    };
+
+    /// Returns whether the message asks the launcher to download a game or a mod.
+    ///
+    /// @param input the raw user text
+    /// @return `true` when the message should be handled as a launcher action
+    public static boolean isActionRequest(String input) {
+        String lower = input == null ? "" : input.toLowerCase(Locale.ROOT);
+        for (String keyword : ACTION_KEYWORDS) {
+            if (lower.contains(keyword))
+                return true;
+        }
+        return false;
+    }
+
+    /// Answers a free-form question about Minecraft.
+    ///
+    /// The configured model is asked first; when it is missing or fails, the answer comes from the
+    /// offline knowledge base in {@link MinecraftGuide}, so the assistant always replies.
+    ///
+    /// @param input the raw user text
+    /// @return the answer shown in the chat, never empty
+    public static String chat(String input) {
+        Config config = Config.load();
+        if (config.usable()) {
+            try {
+                @Nullable String reply = requestChat(config, input);
+                if (reply != null && !reply.isBlank())
+                    return reply.trim();
+            } catch (Exception e) {
+                LOG.warning("AI chat request failed, falling back to the offline guide", e);
+            }
+        }
+        return MinecraftGuide.answer(input);
+    }
+
+    /// Sends a chat message with the Minecraft expert system prompt.
+    ///
+    /// @param config the effective configuration
+    /// @param input  the raw user text
+    /// @return the model reply, or `null` when the response carries no content
+    /// @throws IOException          when the request fails
+    /// @throws InterruptedException when the calling thread is interrupted
+    private static @Nullable String requestChat(Config config, String input)
+            throws IOException, InterruptedException {
+        JsonObject system = new JsonObject();
+        system.addProperty("role", "system");
+        system.addProperty("content", """
+                You are the built-in Minecraft assistant of the JMCL launcher.
+                Answer in the same language as the user's message.
+                Help with crafting recipes (list exact ingredients and the crafting grid layout),
+                game mechanics, survival tips, redstone, enchanting and potions.
+                Keep answers compact and practical. Do not mention that you are an AI language model.""");
+
+        JsonObject message = new JsonObject();
+        message.addProperty("role", "user");
+        message.addProperty("content", input);
+
+        var messages = new com.google.gson.JsonArray();
+        messages.add(system);
+        messages.add(message);
+
+        return postChat(config, messages, 0.7);
+    }
+
+    /// Posts the given messages to the configured endpoint and reads the first reply.
+    ///
+    /// @param config      the effective configuration
+    /// @param messages    the chat messages to send
+    /// @param temperature the sampling temperature
+    /// @return the reply content, or `null` when the response carries none
+    /// @throws IOException          when the request fails
+    /// @throws InterruptedException when the calling thread is interrupted
+    private static @Nullable String postChat(Config config, com.google.gson.JsonArray messages, double temperature)
+            throws IOException, InterruptedException {
+        JsonObject body = new JsonObject();
+        body.addProperty("model", config.model());
+        body.addProperty("temperature", temperature);
+        body.add("messages", messages);
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(config.endpoint()))
+                .timeout(Duration.ofSeconds(60))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + config.apiKey())
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+                .build();
+
+        HttpResponse<String> response = HttpClient.newHttpClient()
+                .send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() / 100 != 2)
+            throw new IOException("AI endpoint returned HTTP " + response.statusCode());
+
+        JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+        if (!root.has("choices"))
+            return null;
+
+        var choices = root.getAsJsonArray("choices");
+        if (choices.size() == 0)
+            return null;
+
+        JsonObject reply = choices.get(0).getAsJsonObject();
+        if (!reply.has("message"))
+            return null;
+
+        JsonObject message = reply.getAsJsonObject("message");
+        return message.has("content") ? message.get("content").getAsString() : null;
+    }
+
     /// Parses a request without any network access.
     ///
     /// @param input the raw user text
