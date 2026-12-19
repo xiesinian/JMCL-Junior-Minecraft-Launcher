@@ -120,7 +120,19 @@ try {
     Copy-Item -Path $ExePath -Destination $tempExe -Force
 
     Write-Output "patching"
-    [PeIconPatcher]::Patch($tempExe, $IconPath)
+    # 刚解压到临时目录的 exe 偶尔会被杀毒软件短暂占用，更新资源会失败，重试几次即可。
+    $attempt = 0
+    while ($true) {
+        try {
+            [PeIconPatcher]::Patch($tempExe, $IconPath)
+            break
+        } catch {
+            $attempt++
+            if ($attempt -ge 5) { throw }
+            Write-Output ("retry " + $attempt + ": " + $_.Exception.Message)
+            Start-Sleep -Seconds 1
+        }
+    }
 
     Write-Output "copy back"
     Copy-Item -Path $tempExe -Destination $ExePath -Force

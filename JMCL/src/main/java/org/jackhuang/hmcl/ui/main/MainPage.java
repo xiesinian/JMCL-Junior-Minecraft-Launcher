@@ -304,6 +304,34 @@ public final class MainPage extends StackPane implements DecoratorPage {
 
         getChildren().addAll(updatePane, launchPane);
 
+        // dedicated entry area of the simulated crafting table on the top-left of the main page
+        Node craftEntry = createCraftEntry();
+        StackPane.setAlignment(craftEntry, Pos.TOP_LEFT);
+        StackPane.setMargin(craftEntry, new Insets(4, 0, 0, 4));
+        getChildren().add(craftEntry);
+    }
+
+    /// Creates the dedicated entry card of the simulated crafting table shown on the main page.
+    ///
+    /// @return a clickable card that opens the simulated crafting page
+    private Node createCraftEntry() {
+        Label title = new Label(i18n("craft.title"));
+        title.setStyle("-fx-font-size: 15px; -fx-font-weight: bold;");
+
+        Label subtitle = new Label(i18n("craft.main_entry_desc"));
+        subtitle.getStyleClass().add("subtitle-label");
+        subtitle.setWrapText(true);
+
+        VBox text = new VBox(2, title, subtitle);
+        HBox row = new HBox(10, SVG.PACKAGE2.createIcon(26), text);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        VBox card = new VBox(row);
+        card.getStyleClass().addAll("card", "card-non-transparent");
+        card.setCursor(Cursor.HAND);
+        card.setMaxWidth(320);
+        FXUtils.onClicked(card, () -> Controllers.navigate(Controllers.getCraftPage()));
+        return card;
     }
 
     private void showUpdateDialog(boolean show) {

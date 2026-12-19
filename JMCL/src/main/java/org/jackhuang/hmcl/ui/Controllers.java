@@ -54,8 +54,11 @@ import org.jackhuang.hmcl.ui.animation.ContainerAnimations;
 import org.jackhuang.hmcl.ui.animation.Motion;
 import org.jackhuang.hmcl.ui.construct.*;
 import org.jackhuang.hmcl.ui.construct.MessageDialogPane.MessageType;
+import org.jackhuang.hmcl.ui.craft.CraftPage;
 import org.jackhuang.hmcl.ui.decorator.DecoratorController;
 import org.jackhuang.hmcl.ui.download.DownloadPage;
+import org.jackhuang.hmcl.ui.games.GamesPage;
+import org.jackhuang.hmcl.ui.multiplayer.MultiplayerLobbyPage;
 import org.jackhuang.hmcl.ui.main.AiAssistantPage;
 import org.jackhuang.hmcl.ui.main.LauncherSettingsPage;
 import org.jackhuang.hmcl.ui.main.RootPage;
@@ -122,6 +125,9 @@ public final class Controllers {
     private static LauncherSettingsPage settingsPage;
     private static Lazy<TerracottaPage> terracottaPage = new Lazy<>(TerracottaPage::new);
     private static Lazy<AiAssistantPage> aiAssistantPage = new Lazy<>(AiAssistantPage::new);
+    private static Lazy<GamesPage> gamesPage = new Lazy<>(GamesPage::new);
+    private static Lazy<CraftPage> craftPage = new Lazy<>(CraftPage::new);
+    private static Lazy<MultiplayerLobbyPage> multiplayerLobbyPage = new Lazy<>(MultiplayerLobbyPage::new);
 
     private Controllers() {
     }
@@ -217,6 +223,30 @@ public final class Controllers {
     @FXThread
     public static AiAssistantPage getAiAssistantPage() {
         return aiAssistantPage.get();
+    }
+
+    /// Returns the mini games page, creating it on first use.
+    ///
+    /// @return the mini games page
+    @FXThread
+    public static GamesPage getGamesPage() {
+        return gamesPage.get();
+    }
+
+    /// Returns the simulated crafting page, creating it on first use.
+    ///
+    /// @return the simulated crafting page
+    @FXThread
+    public static CraftPage getCraftPage() {
+        return craftPage.get();
+    }
+
+    /// Returns the unified multiplayer lobby page, creating it on first use.
+    ///
+    /// @return the multiplayer lobby page
+    @FXThread
+    public static MultiplayerLobbyPage getMultiplayerLobbyPage() {
+        return multiplayerLobbyPage.get();
     }
 
     @FXThread
@@ -733,6 +763,8 @@ public final class Controllers {
         accountListPage = null;
         settingsPage = null;
         terracottaPage = null;
+        gamesPage = null;
+        craftPage = null;
         decorator = null;
         stage = null;
         scene = null;

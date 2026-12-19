@@ -9,6 +9,7 @@ import org.jackhuang.hmcl.gradle.mod.ParseModDataTask
 import org.jackhuang.hmcl.gradle.pack.CreateDeb
 import org.jackhuang.hmcl.gradle.pack.ReleaseType
 import org.jackhuang.hmcl.gradle.utils.PropertiesUtils
+import java.io.BufferedOutputStream
 import java.net.URI
 import java.nio.file.FileSystems
 import java.nio.file.Files
@@ -16,7 +17,9 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.shadow)
@@ -233,11 +236,162 @@ tasks.shadowJar {
     }
 }
 
+val bundleCraftAssets by tasks.registering {
+    group = "build"
+    description = "Bundle vanilla item textures from the local Minecraft installation"
+
+    val outputDir = layout.buildDirectory.dir("generated/craft-bundle")
+    outputs.dir(outputDir)
+    outputs.upToDateWhen { false }
+
+    doLast {
+        val target = outputDir.get().asFile
+        target.mkdirs()
+
+        fun detectGameDirectory(): File? {
+            val explicit = (project.findProperty("craftGameDir") as String?) ?: System.getenv("CRAFT_GAME_DIR")
+            if (!explicit.isNullOrBlank()) {
+                return File(explicit)
+            }
+            val appData = System.getenv("APPDATA") ?: return null
+            val config = File(appData, ".hmcl/config/user-game-directories.json")
+            if (config.isFile) {
+                val match = Regex("\"path\"\\s*:\\s*\"([^\"]+)\"").find(config.readText())
+                if (match != null) {
+                    return File(match.groupValues[1].replace("\\\\", "\\"))
+                }
+            }
+            return File(appData, ".minecraft")
+        }
+
+        fun decodeLang(value: String): String {
+            val builder = StringBuilder()
+            var index = 0
+            while (index < value.length) {
+                val ch = value[index]
+                if (ch == '\\' && index + 1 < value.length) {
+                    when (val next = value[index + 1]) {
+                        'u' -> {
+                            if (index + 5 < value.length) {
+                                builder.append(value.substring(index + 2, index + 6).toInt(16).toChar())
+                                index += 6
+                                continue
+                            }
+                        }
+
+                        'n' -> builder.append('\n')
+                        't' -> builder.append('\t')
+                        '"' -> builder.append('"')
+                        '\\' -> builder.append('\\')
+                        else -> builder.append(next)
+                    }
+                    index += 2
+                } else {
+                    builder.append(ch)
+                    index++
+                }
+            }
+            return builder.toString()
+        }
+
+        val langRegex = Regex("\"(?:item|block)\\.minecraft\\.([a-zA-Z0-9_]+)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
+
+        fun parseLang(text: String, names: MutableMap<String, String>) {
+            langRegex.findAll(text).forEach { match ->
+                names[match.groupValues[1]] = decodeLang(match.groupValues[2])
+            }
+        }
+
+        val gameDir = detectGameDirectory()
+        if (gameDir == null || !gameDir.isDirectory) {
+            logger.warn("Minecraft game directory not found; skipping bundled textures.")
+            return@doLast
+        }
+
+        val jar = gameDir.resolve("versions").listFiles()?.asSequence()
+            ?.flatMap { version -> version.listFiles()?.asSequence() ?: emptySequence() }
+            ?.filter { it.isFile && it.extension.equals("jar", true) }
+            ?.maxByOrNull { it.lastModified() }
+        if (jar == null) {
+            logger.warn("No Minecraft client jar found in $gameDir; skipping bundled textures.")
+            return@doLast
+        }
+
+        val englishNames = HashMap<String, String>()
+        val chineseNames = HashMap<String, String>()
+        val ids = LinkedHashSet<String>()
+        val texturePrefix = "assets/minecraft/textures/"
+
+        val textureBundle = target.resolve("assets/craft/textures.zip")
+        textureBundle.parentFile.mkdirs()
+
+        ZipFile(jar).use { zip ->
+            ZipOutputStream(BufferedOutputStream(textureBundle.outputStream())).use { bundle ->
+                zip.entries().toList().forEach { entry ->
+                    val entryName = entry.name
+                    if (entryName == "assets/minecraft/lang/en_us.json") {
+                        zip.getInputStream(entry).reader(Charsets.UTF_8).use { reader ->
+                            parseLang(reader.readText(), englishNames)
+                        }
+                    } else if (entryName.startsWith(texturePrefix) && entryName.endsWith(".png")) {
+                        val relative = entryName.removePrefix(texturePrefix)
+                        val directory = relative.substringBefore('/', "")
+                        val fileName = relative.substringAfter('/', "")
+                        if (directory !in setOf("item", "block", "items", "blocks")
+                            || fileName.isEmpty() || fileName.contains('/')) {
+                            return@forEach
+                        }
+                        bundle.putNextEntry(ZipEntry("$directory/$fileName"))
+                        zip.getInputStream(entry).use { input -> input.copyTo(bundle) }
+                        bundle.closeEntry()
+                        ids.add(fileName.removeSuffix(".png"))
+                    }
+                }
+            }
+        }
+
+        val indexFile = gameDir.resolve("assets/indexes").listFiles()
+            ?.filter { it.isFile && it.extension == "json" }
+            ?.maxByOrNull { it.lastModified() }
+        if (indexFile != null) {
+            val hash = Regex("\"minecraft/lang/zh_cn\\.json\"\\s*:\\s*\\{\\s*\"hash\"\\s*:\\s*\"([0-9a-f]+)\"")
+                .find(indexFile.readText())?.groupValues?.get(1)
+            if (hash != null) {
+                val objectFile = gameDir.resolve("assets/objects/${hash.take(2)}/$hash")
+                if (objectFile.isFile) {
+                    parseLang(objectFile.readText(), chineseNames)
+                }
+            }
+        }
+
+        val manifest = target.resolve("assets/craft/items.tsv")
+        manifest.parentFile.mkdirs()
+        manifest.bufferedWriter(Charsets.UTF_8).use { writer ->
+            ids.sorted().forEach { id ->
+                if (id.contains("overlay")) {
+                    return@forEach
+                }
+                val english = englishNames[id]
+                if (englishNames.isNotEmpty() && english == null) {
+                    return@forEach
+                }
+                val name = english ?: id.split('_').joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
+                val chinese = chineseNames[id] ?: name
+                writer.write("$id\t$name\t$chinese\n")
+            }
+        }
+        logger.lifecycle("Bundled ${ids.size} vanilla item textures from ${jar.name}")
+    }
+}
+
 tasks.processResources {
     dependsOn(createPropertiesFile)
     dependsOn(upsideDownTranslate)
     dependsOn(createLocaleNamesResourceBundle)
     dependsOn(createLanguageList)
+    dependsOn(bundleCraftAssets)
+
+    from(bundleCraftAssets)
 
     into("assets/") {
         from(hmclPropertiesFile)

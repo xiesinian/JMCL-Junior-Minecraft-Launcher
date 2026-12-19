@@ -17,12 +17,23 @@
  */
 package org.jackhuang.hmcl.ui.main;
 
+import com.jfoenix.controls.JFXButton;
 import com.jfoenix.controls.JFXPopup;
+import javafx.animation.Interpolator;
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Label;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 import org.jackhuang.hmcl.Metadata;
 import org.jackhuang.hmcl.event.EventBus;
 import org.jackhuang.hmcl.event.RefreshedVersionsEvent;
@@ -36,6 +47,7 @@ import org.jackhuang.hmcl.task.Schedulers;
 import org.jackhuang.hmcl.task.Task;
 import org.jackhuang.hmcl.terracotta.TerracottaMetadata;
 import org.jackhuang.hmcl.ui.Controllers;
+import org.jackhuang.hmcl.ui.EasterEggs;
 import org.jackhuang.hmcl.ui.FXUtils;
 import org.jackhuang.hmcl.ui.SVG;
 import org.jackhuang.hmcl.ui.account.AccountAdvancedListItem;
@@ -47,6 +59,8 @@ import org.jackhuang.hmcl.ui.construct.MessageDialogPane;
 import org.jackhuang.hmcl.ui.decorator.DecoratorAnimatedPage;
 import org.jackhuang.hmcl.ui.decorator.DecoratorPage;
 import org.jackhuang.hmcl.ui.download.ModpackInstallWizardProvider;
+import org.jackhuang.hmcl.ui.games.MinesweeperGame;
+import org.jackhuang.hmcl.ui.games.TetrisGame;
 import org.jackhuang.hmcl.ui.nbt.NBTEditorPage;
 import org.jackhuang.hmcl.ui.nbt.NBTFileType;
 import org.jackhuang.hmcl.ui.versions.GameAdvancedListItem;
@@ -149,6 +163,24 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
 
     private static class Skin extends DecoratorAnimatedPageSkin<RootPage> {
 
+        /// 收起状态下导航栏的宽度，只露出图标。
+        private static final double COLLAPSED_WIDTH = 56;
+
+        /// 展开状态下导航栏的宽度。
+        private static final double EXPANDED_WIDTH = 200;
+
+        /// 承载导航内容的抽屉容器。
+        private final VBox drawer = new VBox();
+
+        /// 收起状态显示的小游戏图标栏。
+        private final VBox collapsedRail = new VBox(8);
+
+        /// 展开状态显示的完整导航栏。
+        private final VBox expandedPane = new VBox();
+
+        /// 抽屉是否处于展开状态。
+        private boolean drawerExpanded;
+
         protected Skin(RootPage control) {
             super(control);
 
@@ -237,6 +269,24 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             aiAssistantItem.setTitle(i18n("ai.title"));
             aiAssistantItem.setOnAction(e -> Controllers.navigate(Controllers.getAiAssistantPage()));
 
+            // simulated crafting table entry in the left sidebar
+            AdvancedListItem craftItem = new AdvancedListItem();
+            craftItem.setLeftIcon(SVG.PACKAGE2);
+            craftItem.setTitle(i18n("craft.title"));
+            craftItem.setOnAction(e -> Controllers.navigate(Controllers.getCraftPage()));
+
+            // built-in mini games entry in the left sidebar
+            AdvancedListItem gamesItem = new AdvancedListItem();
+            gamesItem.setLeftIcon(SVG.GAMEPAD);
+            gamesItem.setTitle(i18n("games.title"));
+            gamesItem.setOnAction(e -> Controllers.navigate(Controllers.getGamesPage()));
+
+            // unified multiplayer lobby entry in the left sidebar
+            AdvancedListItem multiplayerItem = new AdvancedListItem();
+            multiplayerItem.setLeftIcon(SVG.HOST);
+            multiplayerItem.setTitle(i18n("lobby.title"));
+            multiplayerItem.setOnAction(e -> Controllers.navigate(Controllers.getMultiplayerLobbyPage()));
+
             // command line entry in the left sidebar, right below the AI assistant
             AdvancedListItem commandLineItem = new AdvancedListItem();
             commandLineItem.setLeftIcon(SVG.SCRIPT);
@@ -254,8 +304,8 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
             });
 
             List<AdvancedListItem> navigationItems = List.of(
-                    accountListItem, gameListItem, gameItem, downloadItem, aiAssistantItem, commandLineItem,
-                    launcherSettingsItem, terracottaItem, feedbackItem);
+                    accountListItem, gameListItem, gameItem, downloadItem, craftItem, gamesItem, multiplayerItem, aiAssistantItem,
+                    commandLineItem, launcherSettingsItem, terracottaItem, feedbackItem);
 
             if (settings().pclStyleModeProperty().get()) {
                 // the PCL style layout puts the navigation bar at the top of the page
@@ -281,6 +331,9 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                         .add(gameListItem)
                         .add(gameItem)
                         .add(downloadItem)
+                        .add(craftItem)
+                        .add(gamesItem)
+                        .add(multiplayerItem)
                         .add(aiAssistantItem)
                         .add(commandLineItem)
                         .startCategory(i18n("settings.launcher.general").toUpperCase(Locale.ROOT))
@@ -288,10 +341,135 @@ public class RootPage extends DecoratorAnimatedPage implements DecoratorPage {
                         .add(terracottaItem)
                         .add(feedbackItem);
 
-                // the root page, with the sidebar in left, navigator in center.
-                setLeft(sideBar);
+                // the collapsible drawer: the collapsed rail shows the hidden mini games, and pulling it to
+                // the right (or pressing the JMCL icon) reveals the complete navigation sidebar.
+                collapsedRail.setPadding(new Insets(10, 6, 10, 6));
+                collapsedRail.setAlignment(Pos.TOP_CENTER);
+                collapsedRail.getStyleClass().add("gray-background");
+                Region railSpacer = new Region();
+                VBox.setVgrow(railSpacer, Priority.ALWAYS);
+
+                JFXButton expandButton = new JFXButton();
+                expandButton.setGraphic(SVG.ARROW_FORWARD.createIcon(18));
+                expandButton.setStyle("-fx-background-color: transparent;");
+                expandButton.setOnAction(event -> setDrawerExpanded(true));
+                FXUtils.installFastTooltip(expandButton, i18n("navigation.expand"));
+
+                collapsedRail.getChildren().setAll(
+                        createLogoButton(),
+                        createRailButton(SVG.FORT, i18n("games.minesweeper"), MinesweeperGame::show),
+                        createRailButton(SVG.SCHEMA, i18n("games.tetris"), TetrisGame::show),
+                        createRailButton(SVG.GAMEPAD, i18n("games.snake"), EasterEggs::showSnakeGame),
+                        createRailButton(SVG.HOST, i18n("lobby.title"),
+                                () -> Controllers.navigate(Controllers.getMultiplayerLobbyPage())),
+                        railSpacer,
+                        expandButton);
+
+                expandedPane.getChildren().setAll(createDrawerHeader(), sideBar);
+
+                drawer.setMinWidth(Region.USE_PREF_SIZE);
+                drawer.setMaxWidth(Region.USE_PREF_SIZE);
+                drawer.setPrefWidth(COLLAPSED_WIDTH);
+                drawer.getChildren().setAll(collapsedRail);
+                installDrawerGesture(drawer);
+
+                setLeft(drawer);
+                VBox leftBox = getSkinnable().getLeft();
+                // the shared page skin pins the sidebar to 200px; the drawer needs to animate its own width
+                leftBox.setPrefWidth(Region.USE_COMPUTED_SIZE);
+                leftBox.setMinWidth(Region.USE_PREF_SIZE);
+                leftBox.setMaxWidth(Region.USE_PREF_SIZE);
+
                 setCenter(getSkinnable().getMainPage());
             }
+        }
+
+        /// 创建收起状态下顶部的 JMCL 图标按钮，点击即可展开或收起导航。
+        ///
+        /// @return 图标按钮
+        private JFXButton createLogoButton() {
+            ImageView icon = new ImageView(FXUtils.newBuiltinImage("/assets/img/icon.png"));
+            icon.setFitWidth(30);
+            icon.setFitHeight(30);
+            icon.setPreserveRatio(true);
+
+            JFXButton button = new JFXButton();
+            button.setGraphic(icon);
+            button.setStyle("-fx-background-color: transparent;");
+            button.setOnAction(event -> setDrawerExpanded(!drawerExpanded));
+            FXUtils.installFastTooltip(button, i18n("navigation.toggle"));
+            return button;
+        }
+
+        /// 创建收起状态下的一个快捷图标按钮。
+        ///
+        /// @param icon 图标
+        /// @param tooltip 提示文字
+        /// @param action 点击后执行的动作
+        /// @return 图标按钮
+        private JFXButton createRailButton(SVG icon, String tooltip, Runnable action) {
+            JFXButton button = new JFXButton();
+            button.setGraphic(icon.createIcon(22));
+            button.setPrefSize(40, 40);
+            button.setMinSize(40, 40);
+            button.setStyle("-fx-background-color: transparent;");
+            button.setOnAction(event -> action.run());
+            FXUtils.installFastTooltip(button, tooltip);
+            return button;
+        }
+
+        /// 创建展开状态下的抽屉标题栏。
+        ///
+        /// @return 标题栏
+        private HBox createDrawerHeader() {
+            HBox header = new HBox(8);
+            header.setAlignment(Pos.CENTER_LEFT);
+            header.setPadding(new Insets(10, 8, 4, 10));
+
+            Label title = new Label(Metadata.FULL_TITLE);
+            title.getStyleClass().add("jfx-decorator-title");
+            HBox.setHgrow(title, Priority.ALWAYS);
+
+            JFXButton collapseButton = new JFXButton();
+            collapseButton.setGraphic(SVG.ARROW_BACK.createIcon(18));
+            collapseButton.setStyle("-fx-background-color: transparent;");
+            collapseButton.setOnAction(event -> setDrawerExpanded(false));
+            FXUtils.installFastTooltip(collapseButton, i18n("navigation.collapse"));
+
+            header.getChildren().setAll(createLogoButton(), title, collapseButton);
+            return header;
+        }
+
+        /// 安装抽屉的拖拽手势：向右拉展开，向左拉收起。
+        ///
+        /// @param container 抽屉容器
+        private void installDrawerGesture(VBox container) {
+            double[] pressX = {0};
+            container.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> pressX[0] = event.getScreenX());
+            container.addEventFilter(MouseEvent.MOUSE_DRAGGED, event -> {
+                double delta = event.getScreenX() - pressX[0];
+                if (!drawerExpanded && delta > 40) {
+                    setDrawerExpanded(true);
+                } else if (drawerExpanded && delta < -40) {
+                    setDrawerExpanded(false);
+                }
+            });
+        }
+
+        /// 展开或收起导航抽屉，并播放宽度动画。
+        ///
+        /// @param value 是否展开
+        private void setDrawerExpanded(boolean value) {
+            if (drawerExpanded == value) {
+                return;
+            }
+            drawerExpanded = value;
+            drawer.getChildren().setAll(value ? expandedPane : collapsedRail);
+
+            Timeline timeline = new Timeline(new KeyFrame(Duration.millis(160),
+                    new KeyValue(drawer.prefWidthProperty(),
+                            value ? EXPANDED_WIDTH : COLLAPSED_WIDTH, Interpolator.EASE_BOTH)));
+            timeline.play();
         }
 
         public void showGameListPopupMenu(Region gameListItem) {

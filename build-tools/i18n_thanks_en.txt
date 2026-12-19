@@ -1,0 +1,3 @@
+about.thanks_to.xsn.statement=Founder and lead developer of XMCL
+about.thanks_to.liangchen.statement=Lead developer of XMCL
+about.thanks_to.contributors.statement=XMCL is developed by xsn and liangchen

@@ -46,6 +46,12 @@ public abstract class FetchTask<T> extends Task<T> {
 
     protected static final int DEFAULT_RETRY = 5;
 
+    /// The retry budget used for each candidate when a download has more than one candidate URL.
+    ///
+    /// Keeping this small lets the download move to the next mirror quickly when a host is unreachable on a
+    /// restricted network such as a campus network.
+    protected static final int MAX_RETRY_PER_URI_WITH_CANDIDATES = 2;
+
     protected final List<URI> uris;
     protected int retry = DEFAULT_RETRY;
     protected CacheRepository repository = CacheRepository.getInstance();
@@ -98,13 +104,17 @@ public abstract class FetchTask<T> extends Task<T> {
 
         ArrayList<DownloadException> exceptions = null;
 
+        // When multiple candidates are available, a single unreachable host must not consume the whole retry
+        // budget, otherwise a restricted network would stall for minutes before moving to the next mirror.
+        int retryLimitPerUri = uris.size() > 1 ? Math.min(retry, MAX_RETRY_PER_URI_WITH_CANDIDATES) : retry;
+
         if (SEMAPHORE != null)
             SEMAPHORE.acquire();
         try {
             for (URI uri : uris) {
                 try {
                     if (NetworkUtils.isHttpUri(uri))
-                        downloadHttp(uri, checkETag);
+                        downloadHttp(uri, checkETag, retryLimitPerUri);
                     else
                         downloadNotHttp(uri);
                     return;
@@ -279,7 +289,14 @@ public abstract class FetchTask<T> extends Task<T> {
         }
     }
 
-    private void downloadHttp(URI uri, boolean checkETag) throws DownloadException, InterruptedException {
+    /// Downloads the given HTTP URI.
+    ///
+    /// @param uri the URI to download
+    /// @param checkETag whether the cache entry should be validated with an ETag request
+    /// @param retryLimit the maximum number of attempts for this URI
+    /// @throws DownloadException when every attempt fails
+    /// @throws InterruptedException when the download is cancelled
+    private void downloadHttp(URI uri, boolean checkETag, int retryLimit) throws DownloadException, InterruptedException {
         if (checkETag) {
             // Handle cache
             try {
@@ -299,7 +316,7 @@ public abstract class FetchTask<T> extends Task<T> {
         // If loading the cache fails, the cache should not be loaded again.
         boolean useCachedResult = true;
         try {
-            for (int retryTime = 0, retryLimit = retry; retryTime < retryLimit; retryTime++) {
+            for (int retryTime = 0; retryTime < retryLimit; retryTime++) {
                 if (isCancelled()) {
                     throw new InterruptedException();
                 }

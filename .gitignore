@@ -82,3 +82,14 @@ language-subtag-registry
 !/.gemini/config.yaml
 .codex
 /.gradle-*/
+
+# directories and logs left behind by local tooling
+/.repo-stage/
+/.trae/
+stale-*/
+build-old-*/
+/.tmp-del-test/
+/.iconcheck/
+debug.log
+build-log*.txt
+exe-icon-check*.png

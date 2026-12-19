@@ -1,0 +1,3 @@
+about.thanks_to.xsn.statement=XMCL 的发起者与主要开发者
+about.thanks_to.liangchen.statement=XMCL 的主要开发者
+about.thanks_to.contributors.statement=XMCL 由 xsn 与 liangchen 共同开发
