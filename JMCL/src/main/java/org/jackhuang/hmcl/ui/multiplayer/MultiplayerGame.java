@@ -32,7 +32,10 @@ public enum MultiplayerGame {
     SNAKE("games.snake"),
 
     /// 模拟工作台（挑战模式）。
-    CRAFT("craft.title");
+    CRAFT("craft.title"),
+
+    /// 斗地主（隐藏游戏，需在大厅输入解锁码）。
+    LANDLORD("games.landlord");
 
     /// 对应 i18n 里的标题 key。
     private final String titleKey;

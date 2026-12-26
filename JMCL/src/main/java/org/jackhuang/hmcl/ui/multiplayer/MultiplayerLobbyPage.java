@@ -92,6 +92,9 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
     /// 开始按钮（仅房主可见）。
     private final Button startButton = new Button(i18n("lobby.room.start"));
 
+    /// 最近一次成员名单的顺序（斗地主座位分配用，房主在前）。
+    private final java.util.List<String> memberOrder = new java.util.ArrayList<>();
+
     /// 创建大厅页面并启动房间发现。
     public MultiplayerLobbyPage() {
         setCenter(root);
@@ -134,7 +137,15 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         // 建房卡片
         VBox createCard = card(i18n("lobby.create.title"));
         Label gameLabel = new Label(i18n("lobby.create.game"));
-        ComboBox<MultiplayerGame> gameBox = new ComboBox<>(FXCollections.observableArrayList(MultiplayerGame.values()));
+        // 斗地主属于隐藏游戏，输入大厅解锁码后才出现
+        java.util.List<MultiplayerGame> games = new java.util.ArrayList<>();
+        for (MultiplayerGame game : MultiplayerGame.values()) {
+            if (game == MultiplayerGame.LANDLORD && !org.jackhuang.hmcl.ui.games.GameUnlocks.isLobbyLandlordUnlocked()) {
+                continue;
+            }
+            games.add(game);
+        }
+        ComboBox<MultiplayerGame> gameBox = new ComboBox<>(FXCollections.observableArrayList(games));
         gameBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(MultiplayerGame game) {
@@ -178,7 +189,25 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         HBox.setHgrow(createCard, Priority.ALWAYS);
         HBox.setHgrow(joinCard, Priority.ALWAYS);
 
-        VBox content = new VBox(12, header, nameRow, columns);
+        // 隐藏联机游戏的解锁码输入
+        TextField unlockField = new TextField();
+        unlockField.setPromptText(i18n("lobby.unlock.hint"));
+        unlockField.setPrefColumnCount(34);
+        Button unlockButton = new Button(i18n("lobby.unlock.button"));
+        Runnable unlock = () -> {
+            if (org.jackhuang.hmcl.ui.games.GameUnlocks.tryUnlockLobbyLandlord(unlockField.getText())) {
+                Controllers.showToast(i18n("lobby.unlock.success"));
+                showBrowseView();
+            } else {
+                Controllers.showToast(i18n("lobby.unlock.failed"));
+            }
+        };
+        unlockButton.setOnAction(e -> unlock.run());
+        unlockField.setOnAction(e -> unlock.run());
+        HBox unlockRow = new HBox(8, unlockField, unlockButton);
+        unlockRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox content = new VBox(12, header, nameRow, columns, unlockRow);
         content.setPadding(new Insets(20));
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -241,8 +270,8 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         startButton.setDisable(true);
         startButton.setOnAction(e -> {
             if (session != null && session.isHost()) {
-                // 工作台需要共享种子；方块与贪吃蛇的随机数各自独立即可，配置串留空
-                String config = game == MultiplayerGame.CRAFT
+                // 工作台与斗地主需要共享种子；方块与贪吃蛇的随机数各自独立即可，配置串留空
+                String config = (game == MultiplayerGame.CRAFT || game == MultiplayerGame.LANDLORD)
                         ? String.valueOf(System.currentTimeMillis()) : "";
                 session.startGame(config);
             }
@@ -309,9 +338,17 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         showBrowseView();
     }
 
-    /// 刷新房间列表显示。
+    /// 刷新房间列表显示（未解锁时隐藏斗地主房间）。
     private void refreshRoomList() {
-        roomList.setAll(knownRooms.values());
+        java.util.List<LobbyRoom> visible = new java.util.ArrayList<>();
+        for (LobbyRoom room : knownRooms.values()) {
+            if (room.game() == MultiplayerGame.LANDLORD
+                    && !org.jackhuang.hmcl.ui.games.GameUnlocks.isLobbyLandlordUnlocked()) {
+                continue;
+            }
+            visible.add(room);
+        }
+        roomList.setAll(visible);
     }
 
     /// 创建一个统一样式的卡片。
@@ -357,6 +394,8 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         @Override
         public void onMembers(Map<String, LobbyProtocol.MemberStatus> members) {
             membersBox.getChildren().clear();
+            memberOrder.clear();
+            memberOrder.addAll(members.keySet());
             MultiplayerSession current = session;
             int count = 0;
             for (Map.Entry<String, LobbyProtocol.MemberStatus> entry : members.entrySet()) {
@@ -373,7 +412,8 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
                 membersBox.getChildren().add(row);
             }
             if (current != null && current.isHost()) {
-                startButton.setDisable(count < 2);
+                // 斗地主必须正好 3 人开局，其余游戏至少 2 人
+                startButton.setDisable(current.game() == MultiplayerGame.LANDLORD ? count != 3 : count < 2);
             }
         }
 
@@ -397,6 +437,8 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
                     Controllers.navigate(craftPage);
                     craftPage.startMultiplayer(current, config);
                 }
+                case LANDLORD -> org.jackhuang.hmcl.ui.landlord.LandlordWindow.showMultiplayer(
+                        current, config, java.util.List.copyOf(memberOrder));
             }
         }
 
@@ -431,6 +473,11 @@ public final class MultiplayerLobbyPage extends DecoratorAnimatedPage implements
         @Override
         public void onWelcome(MultiplayerGame game, String roomName, String hostName) {
             // 房主创建房间时已直接显示房间视图，此处无需处理
+        }
+
+        @Override
+        public void onEvent(String sender, String payload) {
+            // 斗地主等回合制游戏由各自的游戏窗口处理事件，大厅无需关心
         }
     }
 

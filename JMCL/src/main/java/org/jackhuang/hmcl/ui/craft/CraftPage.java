@@ -510,7 +510,42 @@ public final class CraftPage extends DecoratorAnimatedPage implements DecoratorP
         hint.getStyleClass().add("subtitle-label");
         hint.setWrapText(true);
 
-        return createCard(i18n("craft.inventory"), mainGrid, hint);
+        return createCard(i18n("craft.inventory"), mainGrid, createTrashZone(), hint);
+    }
+
+    /// 创建丢弃区：把背包里的物品拖到这里即可删除（JP-2）。
+    ///
+    /// 挑战模式剩余的材料在合成模式下也能借此清理；产物格与物品库的新材料不允许直接丢弃。
+    ///
+    /// @return 丢弃区
+    private Region createTrashZone() {
+        Label label = new Label(i18n("craft.inventory.trash"));
+        label.getStyleClass().add("subtitle-label");
+        StackPane zone = new StackPane(label);
+        zone.setPrefHeight(44);
+        zone.setStyle("-fx-border-color: #8a4a4a; -fx-border-style: dashed; -fx-border-width: 2;"
+                + " -fx-border-radius: 4; -fx-background-radius: 4;");
+
+        zone.setOnDragOver(event -> {
+            if (draggingSource != null && !draggingFromResult) {
+                event.acceptTransferModes(TransferMode.MOVE);
+            }
+            event.consume();
+        });
+        zone.setOnDragDropped(event -> {
+            ItemSlot source = draggingSource;
+            boolean accepted = false;
+            if (source != null && !draggingFromResult) {
+                source.setStack(null);
+                accepted = true;
+            }
+            draggingStack = null;
+            draggingSource = null;
+            draggingFromResult = false;
+            event.setDropCompleted(accepted);
+            event.consume();
+        });
+        return zone;
     }
 
     /// 创建一个带标题与内容的面板。
@@ -1231,9 +1266,13 @@ public final class CraftPage extends DecoratorAnimatedPage implements DecoratorP
         Label name = new Label(room.name());
         Label address = new Label(room.addressText());
         address.getStyleClass().add("subtitle-label");
+        // 允许换行，避免长房间名 / 地址把「加入」按钮挤出可视区域（JP-1）
+        name.setWrapText(true);
+        address.setWrapText(true);
 
         VBox text = new VBox(1, name, address);
         var joinButton = FXUtils.newBorderButton(i18n("craft.lan.join"));
+        joinButton.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         joinButton.setOnAction(event -> joinRoom(room));
 
         HBox row = new HBox(8, text, joinButton);

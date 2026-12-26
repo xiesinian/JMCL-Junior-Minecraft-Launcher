@@ -93,3 +93,8 @@ build-old-*/
 debug.log
 build-log*.txt
 exe-icon-check*.png
+
+# corrupted build output moved aside after NTFS damage
+/JMCL/corrupt-classes-backup/
+/build-corrupt-*/
+/*/build-corrupt-*/

@@ -1,6 +1,6 @@
 name: Bug 反馈 | Bug Report
-description: 
-  反馈一个 HMCL 错误。| File a bug report for HMCL.
+description:
+  反馈一个 JMCL 错误。| File a bug report for JMCL.
 title: "[Bug] "
 labels: bug
 body:
@@ -9,17 +9,23 @@ body:
       value: |
         提交前请确认：
 
-        * 该问题确实是 **HMCL 的错误**，而**不是 Minecraft 非正常退出**。如果你的 Minecraft 非正常退出，请前往 [QQ 群](https://docs.hmcl.net/groups.html)/[Discord 服务器](https://discord.gg/jVvC7HfM6U) 获取帮助。
-        * 你的启动器版本是**最新的预览版本**。你可以从 [GitHub Actions](https://github.com/HMCL-dev/HMCL/actions/workflows/gradle.yml?query=branch%3Amain+event%3Apush) 或 [nightly.link](https://nightly.link/HMCL-dev/HMCL/workflows/gradle/main) 下载最新预览版本。
-
-        如果你的问题并不属于上述两类，你可以选取另一种 Issue 类型，或者直接前往 [QQ 群](https://docs.hmcl.net/groups.html)/[Discord 服务器](https://discord.gg/jVvC7HfM6U) 获取帮助。
+        * 该问题确实是 **JMCL 启动器本身的错误**，而**不是 Minecraft 游戏崩溃**。游戏崩溃请附上游戏日志并注明。
+        * 你的启动器版本是**最新版本**。请前往 [Releases](https://github.com/xiesinian/JMCL-Junior-Minecraft-Launcher/releases) 下载最新的正式版或预览版后再试一次。
+        * 如果问题出现在预览版，也欢迎在标题中注明版本号（例如 1a.1）。
 
         Before submitting, please confirm:
 
-        * The issue is indeed **a bug of HMCL**, not **Minecraft abnormal exit**. If your Minecraft exits abnormally, please go to the [QQ group](https://docs.hmcl.net/groups.html) or [Discord server](https://discord.gg/jVvC7HfM6U) for help.
-        * Your launcher is the **latest nightly build**. You can download the latest nightly build from [GitHub Actions](https://github.com/HMCL-dev/HMCL/actions/workflows/gradle.yml?query=branch%3Amain+event%3Apush) or [nightly.link](https://nightly.link/HMCL-dev/HMCL/workflows/gradle/main).
-
-        If your issue does not fall into the above two categories, you can choose another type of issue or directly go to the [QQ group](https://docs.hmcl.net/groups.html) or [Discord server](https://discord.gg/jVvC7HfM6U) for help.
+        * The issue is indeed **a bug of JMCL itself**, not a Minecraft game crash. For game crashes, attach the game log and say so.
+        * Your launcher is up to date. Download the latest stable or preview build from [Releases](https://github.com/xiesinian/JMCL-Junior-Minecraft-Launcher/releases) and try again.
+        * If the issue happens on a preview build, mention the version (e.g. 1a.1) in the title.
+  - type: input
+    id: version
+    attributes:
+      label: 启动器版本 | Launcher Version
+      description: 例如 1a、1a.1。| e.g. 1a, 1a.1.
+      placeholder: 1a.1
+    validations:
+      required: true
   - type: textarea
     id: bug-report
     attributes:
@@ -28,20 +34,20 @@ body:
         请尽可能地详细描述你所遇到的问题，并描述如何重新触发这个问题。
         Please describe the bug you met in as much detail as possible. Additionally, describe the steps to reproduce this bug.
       placeholder: |
-        1. 点击 HMCL 上的某个按钮 | Click a button named ...
+        1. 点击 JMCL 上的某个按钮 | Click a button named ...
         2. 向下翻页 | Scroll down
         3. ...
     validations:
       required: true
   - type: textarea
-    id: hmcl-crash-report-or-logs
+    id: launcher-crash-report-or-logs
     attributes:
       label: 启动器崩溃报告 / 启动器日志文件 | Launcher Crash Report / Launcher Log File
       description: |
         如果你的启动器崩溃了，请将崩溃报告填入 (或将文件拖入) 下方。
         如果你的启动器没有崩溃，请在遇到问题后**不要退出启动器**，在启动器的 “设置 → 通用 → 调试” 一栏中点击 “导出启动器日志”，并将导出的日志拖到下方的输入栏中。
         **请注意：启动器崩溃报告或日志文件是诊断问题的重要依据，请务必上传！**
-        
+
         If your launcher crashes, please fill in (or drag the file in) the following input field with the crash report.
         If your launcher does not crash, please DO NOT EXIT your launcher, click "Export Launcher Logs" in the "Settings → General → Debug" of the launcher, and drag the exported log to the following input field.
         **ATTENTION: The crash report or log file is the key to resolving the bug. Please upload them!**

@@ -65,6 +65,15 @@ public final class MultiplayerSession implements Closeable, LobbyServer.Listener
 
         /// 连接断开。
         void onDisconnected();
+
+        /// 收到任意成员（含自己回显）的游戏自定义事件。
+        ///
+        /// 默认空实现：只有需要回合制同步的游戏（如斗地主）才需要关心。
+        ///
+        /// @param sender 发送者
+        /// @param payload 事件负载
+        default void onEvent(String sender, String payload) {
+        }
     }
 
     /// 是否是房主。
@@ -251,6 +260,26 @@ public final class MultiplayerSession implements Closeable, LobbyServer.Listener
     public void onDisconnected() {
         for (Listener listener : listeners) {
             listener.onDisconnected();
+        }
+    }
+
+    /// 发送一条游戏自定义事件（斗地主等回合制游戏用）。
+    ///
+    /// @param payload 事件负载，不能包含 `|` 与换行
+    public void sendEvent(String payload) {
+        if (host) {
+            if (server != null) {
+                server.hostEvent(payload);
+            }
+        } else if (client != null) {
+            client.sendEvent(payload);
+        }
+    }
+
+    @Override
+    public void onEvent(String sender, String payload) {
+        for (Listener listener : listeners) {
+            listener.onEvent(sender, payload);
         }
     }
 

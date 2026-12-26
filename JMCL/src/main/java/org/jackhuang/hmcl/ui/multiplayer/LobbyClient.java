@@ -71,6 +71,12 @@ public final class LobbyClient implements Closeable {
         /// @param members 最终记分板
         void onEnd(@Nullable String winner, Map<String, LobbyProtocol.MemberStatus> members);
 
+        /// 收到任意成员（含自己回显）的游戏自定义事件。
+        ///
+        /// @param sender 发送者
+        /// @param payload 事件负载
+        void onEvent(String sender, String payload);
+
         /// 连接断开。
         void onDisconnected();
     }
@@ -134,6 +140,16 @@ public final class LobbyClient implements Closeable {
         send("DONE|" + finalScore);
     }
 
+    /// 发送一条游戏自定义事件。
+    ///
+    /// @param payload 事件负载
+    public void sendEvent(String payload) {
+        String safe = LobbyProtocol.sanitizeEvent(payload);
+        if (!safe.isEmpty()) {
+            send("EVENT|" + safe);
+        }
+    }
+
     /// 读取服务端消息并分发。
     ///
     /// @param listener 回调
@@ -185,6 +201,14 @@ public final class LobbyClient implements Closeable {
                 String sender = rest.substring(0, sep);
                 String text = rest.substring(sep + 1);
                 fire(() -> listener.onChat(sender, text));
+            }
+        } else if (line.startsWith("EVENT|")) {
+            String rest = line.substring("EVENT|".length());
+            int sep = rest.indexOf('|');
+            if (sep >= 0) {
+                String sender = rest.substring(0, sep);
+                String payload = rest.substring(sep + 1);
+                fire(() -> listener.onEvent(sender, payload));
             }
         } else if (line.startsWith("START|")) {
             String config = line.length() > "START|".length() ? line.substring("START|".length()) : "";

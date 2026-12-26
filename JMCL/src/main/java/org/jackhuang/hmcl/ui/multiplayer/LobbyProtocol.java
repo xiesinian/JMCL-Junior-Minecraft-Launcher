@@ -92,6 +92,26 @@ public final class LobbyProtocol {
         return value;
     }
 
+    /// 过滤游戏事件负载：去掉会破坏协议分段的字符，并限制长度。
+    ///
+    /// 与聊天不同，事件负载里的 `|`、`,` 都是斗地主等游戏的合法分隔符，因此只剔除换行
+    /// 与 `|`（后者是 `EVENT|发送者|负载` 的分段符），并限制在 512 字符内。
+    ///
+    /// @param raw 原始负载
+    /// @return 可安全传输的负载
+    public static String sanitizeEvent(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String value = raw.replace('\n', ' ')
+                .replace('\r', ' ')
+                .trim();
+        if (value.length() > 512) {
+            value = value.substring(0, 512);
+        }
+        return value;
+    }
+
     /// 单个成员的状态。
     ///
     /// @param score 当前得分

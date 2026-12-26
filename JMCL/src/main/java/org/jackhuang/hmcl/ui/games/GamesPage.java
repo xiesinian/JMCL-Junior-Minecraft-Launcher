@@ -44,8 +44,24 @@ public final class GamesPage extends DecoratorAnimatedPage implements DecoratorP
     private final ReadOnlyObjectWrapper<State> state =
             new ReadOnlyObjectWrapper<>(State.fromTitle(i18n("games.title"), -1));
 
+    /// 页面内容容器。
+    private final VBox content = new VBox(12);
+
     /// 创建小游戏页面。
     public GamesPage() {
+        content.setPadding(new Insets(20));
+        buildContent();
+
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        FXUtils.smoothScrolling(scrollPane);
+        setCenter(scrollPane);
+    }
+
+    /// 重建页面内容（解锁隐藏游戏后调用）。
+    private void buildContent() {
+        content.getChildren().clear();
+
         Label header = new Label(i18n("games.subtitle"));
         header.setWrapText(true);
         header.getStyleClass().add("subtitle-label");
@@ -58,14 +74,31 @@ public final class GamesPage extends DecoratorAnimatedPage implements DecoratorP
                         TetrisGame::show),
                 createGameEntry(SVG.GAMEPAD, i18n("games.snake"), i18n("games.snake.desc"),
                         EasterEggs::showSnakeGame));
+        if (GameUnlocks.isCardsUnlocked()) {
+            // 隐藏的纸牌游戏，输入解锁码后出现
+            gameList.getContent().add(createGameEntry(SVG.GAMEPAD, i18n("games.landlord"),
+                    i18n("games.landlord.desc"), org.jackhuang.hmcl.ui.landlord.LandlordWindow::show));
+        }
 
-        VBox content = new VBox(12, header, gameList);
-        content.setPadding(new Insets(20));
+        // 隐藏游戏解锁码输入
+        javafx.scene.control.TextField unlockField = new javafx.scene.control.TextField();
+        unlockField.setPromptText(i18n("games.unlock.hint"));
+        unlockField.setPrefColumnCount(34);
+        javafx.scene.control.Button unlockButton = new javafx.scene.control.Button(i18n("games.unlock.button"));
+        Runnable unlock = () -> {
+            if (GameUnlocks.tryUnlockCards(unlockField.getText())) {
+                org.jackhuang.hmcl.ui.Controllers.showToast(i18n("games.unlock.success"));
+                buildContent();
+            } else {
+                org.jackhuang.hmcl.ui.Controllers.showToast(i18n("games.unlock.failed"));
+            }
+        };
+        unlockButton.setOnAction(event -> unlock.run());
+        unlockField.setOnAction(event -> unlock.run());
+        javafx.scene.layout.HBox unlockRow = new javafx.scene.layout.HBox(8, unlockField, unlockButton);
+        unlockRow.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        FXUtils.smoothScrolling(scrollPane);
-        setCenter(scrollPane);
+        content.getChildren().setAll(header, gameList, unlockRow);
     }
 
     /// 创建一个游戏入口按钮。

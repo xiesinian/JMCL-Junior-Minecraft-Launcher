@@ -74,6 +74,12 @@ public final class LobbyServer implements Closeable {
         /// @param winner 胜者名字，平局为 null
         /// @param members 最终记分板
         void onEnd(@Nullable String winner, Map<String, LobbyProtocol.MemberStatus> members);
+
+        /// 收到任意成员（含房主自己）的游戏自定义事件时调用。
+        ///
+        /// @param sender 发送者名字
+        /// @param payload 事件负载
+        void onEvent(String sender, String payload);
     }
 
     /// 本局游戏类型。
@@ -194,6 +200,17 @@ public final class LobbyServer implements Closeable {
         broadcastChat(hostName, safe);
     }
 
+    /// 房主发送一条游戏自定义事件，会广播给所有成员并回显给房主自己。
+    ///
+    /// @param payload 事件负载，不能包含 `|` 与换行
+    public void hostEvent(String payload) {
+        String safe = LobbyProtocol.sanitizeEvent(payload);
+        if (safe.isEmpty()) {
+            return;
+        }
+        broadcastEvent(hostName, safe);
+    }
+
     /// 房主开始游戏，向所有成员广播 START。
     ///
     /// @param config 游戏配置串（如随机种子）
@@ -283,6 +300,15 @@ public final class LobbyServer implements Closeable {
     private void broadcastChat(String sender, String text) {
         broadcastAll("CHAT|" + sender + "|" + text);
         fire(() -> listener.onChat(sender, text));
+    }
+
+    /// 广播一条游戏事件给所有客户端，并通知房主回调。
+    ///
+    /// @param sender 发送者
+    /// @param payload 事件负载
+    private void broadcastEvent(String sender, String payload) {
+        broadcastAll("EVENT|" + sender + "|" + payload);
+        fire(() -> listener.onEvent(sender, payload));
     }
 
     /// 向所有客户端写一行。
@@ -434,6 +460,14 @@ public final class LobbyServer implements Closeable {
                 String player = name;
                 if (player != null) {
                     broadcastChat(player, LobbyProtocol.sanitizeChat(line.substring("CHAT|".length())));
+                }
+            } else if (line.startsWith("EVENT|")) {
+                String player = name;
+                if (player != null) {
+                    String safe = LobbyProtocol.sanitizeEvent(line.substring("EVENT|".length()));
+                    if (!safe.isEmpty()) {
+                        broadcastEvent(player, safe);
+                    }
                 }
             } else if (line.startsWith("SCORE|")) {
                 try {
