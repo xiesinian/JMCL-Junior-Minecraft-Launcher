@@ -1,7 +1,15 @@
 ﻿#requires -Version 5.1
-# 发布 JMCL 1a 正式版 Release 并上传构建产物。
-# 用法：在仓库根目录执行  powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1
-# Token 来源：优先读 GH_TOKEN 环境变量，否则安全提示输入（输入内容不回显）。
+# 发布 JMCL Release 并上传构建产物。
+# 用法：在仓库根目录执行
+#   预览版（默认）：powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1
+#   正式版：       同上，追加  -Prerelease $false
+#   其它版本：     追加  -Tag 1b
+# Token 来源：优先读 GH_TOKEN 环境变量，否则提示输入（输入明文可见，便于核对粘贴是否完整）。
+param(
+    [string]$Tag = '1a.1',
+    [bool]$Prerelease = $true
+)
+
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 
@@ -22,44 +30,53 @@ $headers = @{
     'User-Agent'  = 'JMCL-release-script'
 }
 $repo = 'xiesinian/JMCL-Junior-Minecraft-Launcher'
-$tag = '1a'
+$kind = if ($Prerelease) { '预览版' } else { '正式版' }
 
-# 若该 tag 已有 Release 则复用，否则创建正式版（非 draft、非 pre-release）
+# 若该 tag 已有 Release 则复用，否则按参数创建（非 draft）
 try {
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers -TimeoutSec 60
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/tags/$Tag" -Headers $headers -TimeoutSec 60
     Write-Host "复用已存在的 Release：$($release.html_url)"
 } catch {
-    $notes = @'
-JMCL 1a 正式版
+    $notes = switch ($Tag) {
+        '1a.1' { @'
+JMCL 1a.1 预览版
 
-- 统一联机大厅：俄罗斯方块、贪吃蛇、工作台三款游戏共用同一个局域网大厅（UDP 发现 + TCP 行协议）
-- 房间内聊天，游戏内实时查看对方比分并发送消息
-- 房间用户名取游戏账号名（离线/正版），不再使用系统主机名
-- 房主开始游戏后各自独立游玩，全部结束后按比分判定胜负
-- 工作台挑战模式通过大厅协议同步题目种子与比分
-- 保留 EasterEggs 彩蛋原样，贪吃蛇仅从大厅新增联机入口
+新功能
+- 新增隐藏小游戏「纸牌」（斗地主玩法）：单机对战两个 AI，或三人在联机大厅开局
+- 叫地主、出牌合法性校验、炸弹/火箭、春天与胜负结算均由统一引擎处理
+- 联机通过大厅事件广播行动，发牌种子由房主下发，三端牌局完全一致
+- 小游戏页输入 877f0292aa96401e327fea64f1d500e1 解锁单机入口；联机大厅输入 90312f69c72897ec16e11b653ee0d425 显示并联机
+- 更新通道更名为「正式版 / 预览版」
 
-附件：Windows 可执行文件（.exe）、跨平台 Jar（.jar）、Linux/macOS 启动脚本（.sh）及各自 sha1/sha256/sha512 校验文件。
-'@
+修复
+- JP-1：模拟工作台「加入房间」按钮被挤压隐藏，需要向右拖动才能看到
+- JP-2：挑战模式剩余物品在合成模式无法处理，物品栏新增丢弃区，拖入即可删除
+- JP-3：移除微软登录时的「非官方版本」提示
+
+说明
+- 本版本为预览版，联机斗地主仍需实测，欢迎通过 Issues 反馈
+- 附件：Windows 可执行文件（.exe）、跨平台 Jar（.jar）、Linux/macOS 启动脚本（.sh）及各自 sha1/sha256/sha512 校验文件
+'@ }
+        default { "JMCL $Tag $kind`n`n附件：Windows 可执行文件（.exe）、跨平台 Jar（.jar）、Linux/macOS 启动脚本（.sh）及各自 sha1/sha256/sha512 校验文件。" }
+    }
     $body = @{
-        tag_name   = $tag
-        name       = "JMCL $tag"
+        tag_name   = $Tag
+        name       = "JMCL $Tag $kind"
         body       = $notes
         draft      = $false
-        prerelease = $false
+        prerelease = $Prerelease
     } | ConvertTo-Json
-    $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -Body $body -ContentType 'application/json' -TimeoutSec 60
-    Write-Host "已创建 Release：$($release.html_url)"
+    $release = Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$repo/releases" -Headers $headers -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 60
+    Write-Host "已创建 $kind Release：$($release.html_url)"
 }
 
 # 直接用 release id 构造官方上传端点，避免对 upload_url 模板做字符串处理引入非法 URI
 $uploadBase = "https://uploads.github.com/repos/$repo/releases/$($release.id)/assets"
-Write-Host "release.id=[$($release.id)]"
-Write-Host "uploadBase=[$uploadBase]"
 $existing = @($release.assets | ForEach-Object { $_.name })
 
-$files = Get-ChildItem 'JMCL\build\libs\JMCL-1a.*'
-if (-not $files) { throw '未找到 JMCL/build/libs 下的 JMCL-1a 产物，请先运行 makeExecutables' }
+# 只匹配当前版本的产物，避免把其它版本的文件一并传上去
+$files = Get-ChildItem "JMCL\build\libs\JMCL-$Tag.*" | Where-Object { -not $_.PSIsContainer }
+if (-not $files) { throw "未找到 JMCL/build/libs 下的 JMCL-$Tag 产物，请先运行 makeExecutables" }
 
 foreach ($f in $files) {
     if ($existing -contains $f.Name) {
