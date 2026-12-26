@@ -59,13 +59,16 @@ public record RemoteVersion(UpdateChannel channel, String version, String url, T
 
     /// 从 GitHub Releases 中挑选可用的最新版本。
     ///
-    /// 优先选择正式发布（非 pre-release）的版本；如果仓库目前只有 pre-release（例如测试版），
-    /// 则退回使用版本号最大的 pre-release。附件中必须包含 `.jar` 文件才会被采纳。
+    /// 预览版通过两种方式识别：Release 被标记为 pre-release，或版本号带有子版本后缀
+    /// （例如 `1a.1` 是预览版，`1a` 是正式版）。这样即使预览版在 GitHub 上以正式
+    /// Release 形式发布，启动器内仍能按「正式版 / 预览版」通道区分。
+    /// 未开启预览版通道时，预览版 Release 会被整体跳过。附件中必须包含 `.jar` 文件才会被采纳。
     ///
     /// @param channel 更新渠道，会写入返回的版本信息
-    /// @return 找到的版本；仓库中没有带 JAR 附件的 Release 时返回 `null`
+    /// @param preview 是否接受预览版
+    /// @return 找到的版本；仓库中没有符合条件的 Release 时返回 `null`
     /// @throws IOException 网络请求失败或响应格式错误
-    public static @Nullable RemoteVersion fetchFromGitHub(UpdateChannel channel) throws IOException {
+    public static @Nullable RemoteVersion fetchFromGitHub(UpdateChannel channel, boolean preview) throws IOException {
         JsonArray releases;
         try {
             releases = JsonUtils.fromNonNullJson(NetworkUtils.doGet(Metadata.JMCL_RELEASES_API_URL), JsonArray.class);
@@ -73,8 +76,7 @@ public record RemoteVersion(UpdateChannel channel, String version, String url, T
             throw new IOException("Malformed GitHub releases response", e);
         }
 
-        RemoteVersion stable = null;
-        RemoteVersion any = null;
+        RemoteVersion latest = null;
 
         for (JsonElement element : releases) {
             if (!element.isJsonObject()) {
@@ -91,6 +93,13 @@ public record RemoteVersion(UpdateChannel channel, String version, String url, T
                 continue;
             }
 
+            String tag = tagElement.getAsString();
+            boolean previewTag = isTrue(release, "prerelease") || isPreviewVersion(tag);
+            // 正式版通道直接忽略预览版，避免把子版本号推给只要正式版的用户。
+            if (previewTag && !preview) {
+                continue;
+            }
+
             JsonObject jarAsset = findJarAsset(release);
             if (jarAsset == null) {
                 continue;
@@ -103,11 +112,11 @@ public record RemoteVersion(UpdateChannel channel, String version, String url, T
 
             RemoteVersion candidate = new RemoteVersion(
                     channel,
-                    tagElement.getAsString(),
+                    tag,
                     urlElement.getAsString(),
                     Type.JAR,
                     parseDigest(jarAsset),
-                    isTrue(release, "prerelease"),
+                    previewTag,
                     false);
 
             // 只考虑比当前版本更新的 Release，避免误判为需要回退旧版本。
@@ -115,16 +124,23 @@ public record RemoteVersion(UpdateChannel channel, String version, String url, T
                 continue;
             }
 
-            if (any == null || VersionNumber.compare(candidate.version(), any.version()) > 0) {
-                any = candidate;
-            }
-            if (!candidate.preview()
-                    && (stable == null || VersionNumber.compare(candidate.version(), stable.version()) > 0)) {
-                stable = candidate;
+            if (latest == null || VersionNumber.compare(candidate.version(), latest.version()) > 0) {
+                latest = candidate;
             }
         }
 
-        return stable != null ? stable : any;
+        return latest;
+    }
+
+    /// 判断版本号是否属于预览版。
+    ///
+    /// JMCL 的正式版使用 `1a`、`1b` 这类不带小数点的版本号，预览版在其后追加子版本号，
+    /// 例如 `1a.1`。因此版本号中出现 `.` 即视为预览版。
+    ///
+    /// @param version 版本号或 tag 名
+    /// @return 是预览版时返回 `true`
+    private static boolean isPreviewVersion(String version) {
+        return version.indexOf('.') >= 0;
     }
 
     /// 在 Release 的附件列表中查找第一个 JAR 文件。

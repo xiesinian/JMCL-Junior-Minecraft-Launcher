@@ -98,8 +98,8 @@ public final class UpdateChecker {
             return RemoteVersion.fetch(channel, preview, NetworkUtils.withQuery(override, query));
         }
 
-        // 默认从项目自己的 GitHub Releases 检查更新。
-        RemoteVersion version = RemoteVersion.fetchFromGitHub(channel);
+        // 默认从项目自己的 GitHub Releases 检查更新，按用户选择的通道过滤预览版。
+        RemoteVersion version = RemoteVersion.fetchFromGitHub(channel, preview);
         if (version == null) {
             throw new IOException("No release with a downloadable jar was found");
         }

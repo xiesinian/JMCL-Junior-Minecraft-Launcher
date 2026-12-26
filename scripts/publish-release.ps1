@@ -1,13 +1,15 @@
 ﻿#requires -Version 5.1
 # 发布 JMCL Release 并上传构建产物。
+# 「预览版」只是 JMCL 内的版本号叫法（如 1a.1），在 GitHub 上仍以正式 Release 发布，
+# 启动器按版本号是否带子版本后缀区分更新通道，不依赖 GitHub 的 pre-release 标记。
 # 用法：在仓库根目录执行
-#   预览版（默认）：powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1
-#   正式版：       同上，追加  -Prerelease $false
-#   其它版本：     追加  -Tag 1b
+#   默认：powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\publish-release.ps1
+#   其它版本：追加  -Tag 1b
+#   需要 GitHub 预发布标记时：追加  -Prerelease $true
 # Token 来源：优先读 GH_TOKEN 环境变量，否则提示输入（输入明文可见，便于核对粘贴是否完整）。
 param(
     [string]$Tag = '1a.1',
-    [bool]$Prerelease = $true
+    [bool]$Prerelease = $false
 )
 
 $ErrorActionPreference = 'Stop'
